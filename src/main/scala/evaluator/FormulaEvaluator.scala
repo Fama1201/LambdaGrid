@@ -1,29 +1,32 @@
 package evaluator
 
 import model.ast._
-import model.Table
+import model.{Table, Coordinate}
+import parser.FormulaParser // Necesitamos importar el Parser
 
-class FormulaEvaluator {
+/**
+ * Ahora el Evaluador necesita un PARSER.
+ * ¿Por qué? Porque si encuentra una celda con fórmula (texto),
+ * necesita convertirla a AST para poder seguir evaluando.
+ */
+class FormulaEvaluator(parser: FormulaParser) {
 
   /**
-   * Calcula el valor entero de una expresión AST.
-   * * @param expr El nodo del árbol a evaluar (Expression)
-   * @param table La tabla (necesaria para buscar referencias a celdas)
-   * @return El resultado entero
+   * Calcula el valor de una expresión.
+   * * @param expr El AST a evaluar.
+   * @param table La tabla de datos.
+   * @param visited (NUEVO) El conjunto de celdas que ya hemos visitado en esta cadena.
+   * Por defecto es un Set vacío.
    */
-  def evaluate(expr: Expression, table: Table): Int = {
+  def evaluate(expr: Expression, table: Table, visited: Set[Coordinate] = Set.empty): Int = {
     expr match {
-      // CASO BASE 1: Si es un número, devolvemos su valor.
       case NumberLiteral(value) => value
 
-      // CASO RECURSIVO: Si es una operación...
       case BinaryOperation(op, left, right) =>
-        // 1. Evaluamos el lado izquierdo (Recursión) 🔄
-        val leftValue = evaluate(left, table)
-        // 2. Evaluamos el lado derecho (Recursión) 🔄
-        val rightValue = evaluate(right, table)
+        // Pasamos el set 'visited' a las llamadas recursivas
+        val leftValue = evaluate(left, table, visited)
+        val rightValue = evaluate(right, table, visited)
 
-        // 3. Aplicamos la matemática
         op match {
           case "+" => leftValue + rightValue
           case "-" => leftValue - rightValue
@@ -34,11 +37,32 @@ class FormulaEvaluator {
           case _ => throw new IllegalArgumentException(s"Unknown operator: $op")
         }
 
-      // CASO BASE 2: Referencias a celdas
       case CellReference(coord) =>
-        // ¡Todavía no implementamos esto!
-        // Lo dejaremos pendiente para el siguiente ciclo de TDD.
-        0
+        // 1. DETECCIÓN DE CICLOS 🛑
+        // Si la coordenada ya está en nuestro saco de migajas, ¡hemos vuelto al inicio!
+        if (visited.contains(coord)) {
+          throw new RuntimeException(s"Cyclic dependency detected at ${coord}")
+        }
+
+        // 2. BUSCAR EN LA TABLA
+        val cell = table.getCell(coord)
+
+        // 3. DECIDIR QUÉ HACER
+        cell match {
+          case model.NumberCell(v) => v
+
+          case model.EmptyCell => 0
+
+          case model.FormulaCell(formulaText) =>
+            // ¡AQUÍ ESTÁ LA MAGIA! ✨
+            // A. Parseamos el texto de la celda referenciada ("=B1") -> AST
+            val subAst = parser.parse(formulaText)
+
+            // B. Evaluamos ese nuevo AST recursivamente.
+            // IMPORTANTE: Añadimos la coordenada actual al set 'visited' (+ coord)
+            // para que los hijos sepan que ya pasamos por aquí.
+            evaluate(subAst, table, visited + coord)
+        }
     }
   }
 }
