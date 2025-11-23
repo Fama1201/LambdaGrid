@@ -25,4 +25,26 @@ class FormulaParserSuite extends AnyFunSuite with Matchers{
     ast.shouldBe(NumberLiteral(5))
 
   }
+
+  test("Parser should parse a binary operation '5+A1'") {
+    // 1. Arrange
+    val formulaText = "=5+A1"
+
+    // 2. Act
+    val ast = parser.parse(formulaText)
+
+    // 3. Assert
+    // Esperamos un objeto BinaryOperation que tenga:
+    // - Operador: "+"
+    // - Izquierda: NumberLiteral(5)
+    // - Derecha: CellReference(A1)
+    ast.shouldBe(
+      BinaryOperation(
+        "+",
+        NumberLiteral(5),
+        CellReference(Coordinate(0, 0)) // A1
+      )
+    )
+  }
+
 }
