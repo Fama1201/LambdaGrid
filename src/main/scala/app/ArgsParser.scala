@@ -6,18 +6,48 @@ import scala.annotation.tailrec
 
 object ArgsParser {
 
+  // Definimos la lista de opciones para generar el texto de ayuda dinámicamente
+  private val optionsInfo = Seq(
+    ("--input-file <path>", "Path to the input CSV file (Required)"),
+    ("--input-separator <char>", "Input column separator (default: ,)"),
+    ("--output-file <path>", "Path to the output file (default: stdout)"),
+    ("--output-format <csv|md>", "Output format (default: csv)"),
+    ("--output-separator <char>", "Output column separator for CSV"),
+    ("--stdout", "Print to console"),
+    ("--headers", "Show row numbers and column letters"),
+    ("--filter <col> <op> <val>", "Filter rows (e.g., A > 10)"),
+    ("--filter-is-empty <col>", "Keep row if column is empty"),
+    ("--filter-is-not-empty <col>", "Keep row if column is not empty"),
+    ("--range <from> <to>", "Output only a specific range (e.g., A1 C3)"),
+    ("--help, -h", "Show this help message")
+  )
+
   def parse(args: Array[String]): AppConfig = {
-    // Convertimos el Array a List para poder usar pattern matching recursivo
     parseRec(args.toList, AppConfig())
+  }
+
+  def printHelp(): Unit = {
+    println("Usage: run --input-file <file> [options]")
+    println("Options:")
+    optionsInfo.foreach { case (flag, desc) =>
+      // Formato bonito alineado
+      println(f"  $flag%-30s $desc")
+    }
   }
 
   @tailrec
   private def parseRec(args: List[String], config: AppConfig): AppConfig = {
     args match {
-      // CASO BASE: Lista vacía (terminamos)
       case Nil =>
-        if (config.inputFile.isEmpty) throw new IllegalArgumentException("Missing required argument: --input-file")
+        // Validación final: Si no pidió ayuda y falta el input -> Error
+        if (!config.showHelp && config.inputFile.isEmpty) {
+          throw new IllegalArgumentException("Missing required argument: --input-file")
+        }
         config
+
+      // --- HELP ---
+      case "--help" :: _ | "-h" :: _ =>
+        config.copy(showHelp = true)
 
       // --- INPUT ---
       case "--input-file" :: value :: tail =>
@@ -42,12 +72,10 @@ object ArgsParser {
       case "--headers" :: tail =>
         parseRec(tail, config.copy(showHeaders = true))
 
-      // --- FILTROS (El más complejo) ---
-      // Sintaxis: --filter [COL] [OP] [VAL] (consume 4 tokens)
+      // --- FILTROS ---
       case "--filter" :: colStr :: op :: valStr :: tail =>
         val colIndex = parseColumnIndex(colStr)
         val filter = ValueFilter(colIndex, op, valStr.toInt)
-        // Añadimos el nuevo filtro a la lista existente
         parseRec(tail, config.copy(filters = config.filters :+ filter))
 
       case "--filter-is-empty" :: colStr :: tail =>
@@ -59,7 +87,6 @@ object ArgsParser {
         parseRec(tail, config.copy(filters = config.filters :+ NonEmptyFilter(colIndex)))
 
       // --- RANGO ---
-      // Sintaxis: --range A1 B2
       case "--range" :: fromStr :: toStr :: tail =>
         val from = Coordinate.fromString(fromStr)
         val to = Coordinate.fromString(toStr)
@@ -71,12 +98,7 @@ object ArgsParser {
     }
   }
 
-  /**
-   * Ayudante para convertir letra de columna ("A", "B", "AA") a índice (0, 1, 26).
-   * Usamos el truco de Coordinate.fromString("A" + "1") -> Coordinate(0, 0) -> .col
-   */
   private def parseColumnIndex(colStr: String): Int = {
-    // Si el usuario pone "A", lo convertimos a "A1" para usar nuestra lógica existente
     Coordinate.fromString(colStr + "1").col
   }
 }
