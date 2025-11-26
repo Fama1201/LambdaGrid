@@ -88,4 +88,14 @@ class FormulaEvaluatorSuite extends AnyFunSuite with Matchers {
       evaluator.evaluate(ast, table)
     }
   }
+  test("Evaluator should handle division by zero with error") {
+    // 10 / 0
+    val ast = BinaryOperation("/", NumberLiteral(10), NumberLiteral(0))
+
+    // Dependiendo de cómo lo manejamos en el código final:
+    // Si decidimos lanzar excepción:
+    assertThrows[ArithmeticException] {
+      evaluator.evaluate(ast, emptyTable)
+    }
+  }
 }
