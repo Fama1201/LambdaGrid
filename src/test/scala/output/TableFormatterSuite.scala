@@ -14,37 +14,43 @@ class TableFormatterSuite extends AnyFunSuite with Matchers {
     .putCell(Coordinate(1, 0), NumberCell(5))
     .putCell(Coordinate(1, 1), NumberCell(20))
 
-  test("CsvFormatter should format table correctly") {
+  test("CsvFormatter should format table correctly (no headers)") {
     val formatter = new CsvFormatter(separator = ',')
 
-    // Esperamos:
-    // 10,
-    // 5,20
-    val result = formatter.format(table)
+    // Ahora pasamos 'false' para showHeaders
+    val result = formatter.format(table, false)
 
     val expected = "10,\n5,20"
-    // Usamos 'trim' para evitar problemas con saltos de línea finales
-    result.trim shouldBe expected
+    result.trim.shouldBe(expected)
   }
 
   test("CsvFormatter should respect custom separator") {
     val formatter = new CsvFormatter(separator = ';')
-    val result = formatter.format(table)
+    val result = formatter.format(table, false)
 
-    result.trim shouldBe "10;\n5;20"
+    result.trim.shouldBe("10;\n5;20")
   }
 
   test("MarkdownFormatter should format table with grid") {
     val formatter = new MarkdownFormatter()
 
-    // Markdown espera algo así:
-    // | 10 |  |
-    // |---|---|   <-- Línea separadora (opcional en algunos parsers, pero estándar)
-    // | 5 | 20 |
+    // Probamos sin headers primero
+    val result = formatter.format(table, false)
 
-    val result = formatter.format(table)
+    // Usamos sintaxis de punto para evitar warnings
+    result.should(include("| 10 |"))
+    result.should(include("| 5 | 20 |"))
+  }
 
-    result should include("| 10 |")
-    result should include("| 5 | 20 |")
+  test("MarkdownFormatter should include headers when requested") {
+    val formatter = new MarkdownFormatter()
+
+    // Probamos CON headers (true)
+    val result = formatter.format(table, true)
+
+    // Debería tener la fila de letras A, B...
+    result.should(include("| A | B |"))
+    // Debería tener los números de fila 1, 2...
+    result.should(include("| 1 | 10 |"))
   }
 }
