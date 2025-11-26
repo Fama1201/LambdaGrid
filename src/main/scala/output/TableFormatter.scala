@@ -20,14 +20,15 @@ class CsvFormatter(separator: Char) extends TableFormatter {
   def format(table: Table, showHeaders: Boolean): String = {
     if (table.cells.isEmpty) return ""
 
-    // 1. Figure out how wide the table is (max column index)
+    // CAMBIO: Calculamos minCol y maxCol para imprimir solo el rango relevante
+    val minCol = table.cells.keys.map(_.col).min
     val maxCol = table.cells.keys.map(_.col).max
     val sb = new StringBuilder()
 
     // COLUMN HEADERS (A, B, C...)
     if (showHeaders) {
-      sb.append("") // Empty corner space
-      for (col <- 0 to maxCol) {
+      sb.append("") // Espacio para la esquina de los números de fila
+      for (col <- minCol to maxCol) { // CAMBIO: Iteramos desde minCol
         sb.append(separator)
         sb.append(getColumnName(col))
       }
@@ -35,8 +36,7 @@ class CsvFormatter(separator: Char) extends TableFormatter {
     }
 
     // ROWS logic:
-    // We get all unique row indices and sort them to print in order.
-    // This fixes the "ghost row" issue by only iterating over rows that actually exist.
+    // Only iterate over rows that actually exist.
     val rows = table.cells.keys.map(_.row).toSeq.distinct.sorted
 
     for (row <- rows) {
@@ -46,7 +46,8 @@ class CsvFormatter(separator: Char) extends TableFormatter {
         sb.append(separator)
       }
 
-      val rowStrings = (0 to maxCol).map { col =>
+      // CAMBIO: Iteramos desde minCol hasta maxCol
+      val rowStrings = (minCol to maxCol).map { col =>
         val cell = table.getCell(Coordinate(row, col))
         cellToString(cell)
       }
@@ -83,20 +84,22 @@ class MarkdownFormatter extends TableFormatter {
   def format(table: Table, showHeaders: Boolean): String = {
     if (table.cells.isEmpty) return ""
 
+    // CAMBIO: Calculamos minCol y maxCol
+    val minCol = table.cells.keys.map(_.col).min
     val maxCol = table.cells.keys.map(_.col).max
     val sb = new StringBuilder()
 
     // COLUMN HEADERS
     if (showHeaders) {
       sb.append("|   ") // Empty corner
-      for (col <- 0 to maxCol) {
+      for (col <- minCol to maxCol) { // CAMBIO: Desde minCol
         sb.append(s"| ${getColumnName(col)} ")
       }
       sb.append("|\n")
 
-      // The separator line is mandatory in Markdown tables
+      // Separator line
       sb.append("|---|")
-      for (_ <- 0 to maxCol) sb.append("---|")
+      for (_ <- minCol to maxCol) sb.append("---|") // CAMBIO: Desde minCol
       sb.append("\n")
     }
 
@@ -106,13 +109,13 @@ class MarkdownFormatter extends TableFormatter {
     for (row <- rows) {
       // ROW HEADER
       if (showHeaders) {
-        // Fix: Added missing vertical bar for proper formatting "| 1 |"
         sb.append(s"| ${row + 1} | ")
       } else {
         sb.append("| ")
       }
 
-      val rowStrings = (0 to maxCol).map { col =>
+      // CAMBIO: Desde minCol
+      val rowStrings = (minCol to maxCol).map { col =>
         val cell = table.getCell(Coordinate(row, col))
         cellToString(cell)
       }
@@ -120,10 +123,9 @@ class MarkdownFormatter extends TableFormatter {
       if (!showHeaders) {
         sb.append(rowStrings.mkString(" | ") + " |\n")
 
-        // Markdown Trick: If headers are OFF, we still need a separator line
-        // after the first visual row to make it a valid table.
+        // Markdown Trick: Separator line after first row if headers are hidden
         if (rows.nonEmpty && row == rows.head) {
-          val separatorLine = (0 to maxCol).map(_ => "---").mkString(" | ")
+          val separatorLine = (minCol to maxCol).map(_ => "---").mkString(" | ")
           sb.append("| " + separatorLine + " |\n")
         }
       } else {
@@ -137,7 +139,7 @@ class MarkdownFormatter extends TableFormatter {
   private def cellToString(cell: Cell): String = cell match {
     case NumberCell(v) => v.toString
     case FormulaCell(f) => f
-    case EmptyCell => " " // Markdown prefers a space over empty string
+    case EmptyCell => " " // Markdown prefers a space
   }
 
   private def getColumnName(index: Int): String = {
