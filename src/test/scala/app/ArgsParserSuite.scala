@@ -4,16 +4,21 @@ import model.Coordinate
 import filter._
 import scala.annotation.tailrec
 
-// Definimos el contrato para cada manejador de argumentos
+/**
+ * Interface for any command-line argument handler.
+ * This makes our CLI extensible. Want a new flag? Just add a new class here.
+ */
 trait ArgHandler {
   def command: String
   def description: String
-  // Intenta manejar el argumento actual.
-  // Retorna Some((nuevosArgs, nuevaConfig)) si lo manejó, o None si no es su comando.
+  // Returns Some((remainingArgs, updatedConfig)) if it handled the argument.
+  // Returns None if this handler doesn't care about the current argument.
   def handle(args: List[String], config: AppConfig): Option[(List[String], AppConfig)]
 }
 
-// Implementaciones independientes para cada parámetro (Lógica aislada)
+// --- Individual Handlers (Separation of Concerns) ---
+
+// Handles "--input-file"
 class InputFileHandler extends ArgHandler {
   val command = "--input-file"
   val description = "Path to the input CSV file (Required)"
@@ -23,6 +28,7 @@ class InputFileHandler extends ArgHandler {
   }
 }
 
+// Handles "--input-separator" (e.g., set semicolon instead of comma)
 class InputSeparatorHandler extends ArgHandler {
   val command = "--input-separator"
   val description = "Input column separator (default: ,)"
@@ -32,6 +38,7 @@ class InputSeparatorHandler extends ArgHandler {
   }
 }
 
+// Handles "--output-file"
 class OutputFileHandler extends ArgHandler {
   val command = "--output-file"
   val description = "Path to the output file (default: stdout)"
@@ -41,6 +48,7 @@ class OutputFileHandler extends ArgHandler {
   }
 }
 
+// Handles "--output-format" (csv or md)
 class OutputFormatHandler extends ArgHandler {
   val command = "--output-format"
   val description = "Output format <csv|md> (default: csv)"
@@ -50,6 +58,7 @@ class OutputFormatHandler extends ArgHandler {
   }
 }
 
+// Handles "--output-separator"
 class OutputSeparatorHandler extends ArgHandler {
   val command = "--output-separator"
   val description = "Output column separator for CSV"
@@ -59,6 +68,7 @@ class OutputSeparatorHandler extends ArgHandler {
   }
 }
 
+// Handles "--stdout" flag (force console output)
 class StdoutHandler extends ArgHandler {
   val command = "--stdout"
   val description = "Print to console"
@@ -68,6 +78,7 @@ class StdoutHandler extends ArgHandler {
   }
 }
 
+// Handles "--headers" flag
 class HeadersHandler extends ArgHandler {
   val command = "--headers"
   val description = "Show row numbers and column letters"
@@ -77,6 +88,7 @@ class HeadersHandler extends ArgHandler {
   }
 }
 
+// Handles "--range" (e.g. A1 C3)
 class RangeHandler extends ArgHandler {
   val command = "--range"
   val description = "Output only a specific range (e.g., --range A1 C3)"
@@ -89,12 +101,13 @@ class RangeHandler extends ArgHandler {
   }
 }
 
-// Filtros: Lógica un poco más compleja, encapsulada aquí
+// Handles standard value filters "--filter A > 10"
 class FilterHandler extends ArgHandler {
   val command = "--filter"
   val description = "Filter rows (e.g., --filter A > 10)"
   def handle(args: List[String], config: AppConfig): Option[(List[String], AppConfig)] = args match {
     case `command` :: colStr :: op :: valStr :: tail =>
+      // We parse "A" as a column index 0
       val colIndex = Coordinate.fromString(colStr + "1").col
       val filter = ValueFilter(colIndex, op, valStr.toInt)
       Some((tail, config.copy(filters = config.filters :+ filter)))
@@ -102,6 +115,7 @@ class FilterHandler extends ArgHandler {
   }
 }
 
+// Handles "--filter-is-empty"
 class FilterIsEmptyHandler extends ArgHandler {
   val command = "--filter-is-empty"
   val description = "Keep row if column is empty"
@@ -113,6 +127,7 @@ class FilterIsEmptyHandler extends ArgHandler {
   }
 }
 
+// Handles "--filter-is-not-empty"
 class FilterIsNotEmptyHandler extends ArgHandler {
   val command = "--filter-is-not-empty"
   val description = "Keep row if column is not empty"
@@ -124,10 +139,13 @@ class FilterIsNotEmptyHandler extends ArgHandler {
   }
 }
 
-// Parser Principal que coordina los Handlers
+/**
+ * Main parser logic.
+ * It iterates through the list of arguments and asks each Handler: "Is this yours?"
+ */
 object ArgsParser {
 
-  // Lista de todos los handlers disponibles. ¡Extender es tan fácil como agregar una línea aquí!
+  // Registry of all available handlers. Easy to maintain.
   private val handlers: List[ArgHandler] = List(
     new InputFileHandler,
     new InputSeparatorHandler,
@@ -144,7 +162,7 @@ object ArgsParser {
 
   def parse(args: Array[String]): AppConfig = parseRec(args.toList, AppConfig())
 
-  // Construye la ayuda dinámicamente preguntando a cada handler
+  // Automatically generates help text from the handlers' descriptions.
   def printHelp(): Unit = {
     println("Usage: run --input-file <file> [options]")
     println("Options:")
@@ -158,7 +176,7 @@ object ArgsParser {
   private def parseRec(args: List[String], config: AppConfig): AppConfig = {
     args match {
       case Nil =>
-        // Validación final
+        // Validation: Did we get the mandatory input file?
         if (!config.showHelp && config.inputFile.isEmpty)
           throw new IllegalArgumentException("Missing required argument: --input-file")
         config
@@ -167,7 +185,7 @@ object ArgsParser {
         config.copy(showHelp = true)
 
       case head :: _ =>
-        // Buscamos un handler que acepte este argumento
+        // Try to find a handler that accepts the current argument
         val processedOpt = handlers.view.flatMap(_.handle(args, config)).headOption
 
         processedOpt match {

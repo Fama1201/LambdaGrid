@@ -1,25 +1,30 @@
 package model
 
-
+// A simple wrapper for row and column indices.
+// We use (row, col) internally (0-based), even though users see "A1".
 case class Coordinate(row: Int, col: Int)
-
 
 object Coordinate {
 
+  /**
+   * Converts a string like "A1" or "Z20" into a Coordinate(row, col).
+   * This is the bridge between user input and our internal logic.
+   */
   def fromString(s: String): Coordinate = {
-    // part.span(_.isLetter) divide el string en dos:
-    // "AA1" -> ("AA", "1")
+    // 1. Split the string into letters (column) and numbers (row).
+    // "AA12" becomes ("AA", "12")
     val (colStr, rowStr) = s.span(_.isLetter)
 
-    // Convertimos el string de la fila "1" a un Int 0
-    // "4" -> 4 -> 3 (porque la spec dice que las filas empiezan en 1)
+    // 2. Convert Row:
+    // User input is 1-based ("1" is the first row), so we subtract 1.
     val row = rowStr.toInt - 1
 
-    // Convertimos el string de la columna "AA" a un Int 26
-    // 'A' -> 0, 'B' -> 1, ..., 'Z' -> 25, 'AA' -> 26
+    // 3. Convert Column (The tricky part):
+    // We treat letters as base-26 numbers (A=1, B=2... Z=26, AA=27).
     val col = colStr.toUpperCase.foldLeft(0) { (acc, char) =>
+      // For each character, shift previous value by 26 and add the new letter's value.
       (acc * 26) + (char - 'A') + 1
-    } - 1 // Restamos 1 al final para que sea 0-based
+    } - 1 // Finally subtract 1 to make it 0-based for our array logic.
 
     Coordinate(row, col)
   }

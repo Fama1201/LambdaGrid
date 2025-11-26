@@ -3,18 +3,16 @@ package output
 import java.io.{File, PrintWriter}
 
 /**
- * Contrato para cualquier destino de salida.
+ * The contract (interface) for where the data goes.
+ * It just says: "I promise to write this string somewhere."
  */
 trait OutputDestination {
-  /**
-   * Escribe el contenido en el destino.
-   * @param content El texto final ya formateado.
-   */
   def write(content: String): Unit
 }
 
 /**
- * Opción 1: Escribir en la consola (Standard Output).
+ * Option 1: The screen (Console).
+ * Good for quick checks or piping to other commands.
  */
 class ConsoleOutput extends OutputDestination {
   def write(content: String): Unit = {
@@ -23,19 +21,20 @@ class ConsoleOutput extends OutputDestination {
 }
 
 /**
- * Opción 2: Escribir en un archivo.
+ * Option 2: A real file on the disk.
+ * Good for saving your work.
  */
 class FileOutput(path: String) extends OutputDestination {
   def write(content: String): Unit = {
-    // Usamos PrintWriter de Java (es la forma estándar y fácil)
+    // We use Java's standard PrintWriter. It's old but reliable.
     val file = new File(path)
     val writer = new PrintWriter(file)
 
     try {
       writer.write(content)
     } finally {
-      // Bloque 'finally' para asegurar que cerramos el archivo
-      // incluso si hay un error al escribir.
+      // Vital: Always close the file!
+      // The 'finally' block runs even if writing fails, so we don't lock the file forever.
       writer.close()
     }
   }

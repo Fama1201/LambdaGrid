@@ -5,26 +5,26 @@ import model.{Table, Coordinate}
 class TableSlicer {
 
   /**
-   * Recorta la tabla para mantener solo las celdas dentro del rectángulo
-   * definido por dos coordenadas (inclusive).
+   * Cuts a specific rectangular area out of the table.
+   * Useful when you only want to see a specific region (like A1 to B10).
    */
   def slice(table: Table, c1: Coordinate, c2: Coordinate): Table = {
-    // 1. Calcular los límites reales del rectángulo (Min y Max)
-    // Esto permite que el usuario ponga las coordenadas en cualquier orden.
+    // 1. Calculate the real boundaries (Top-Left and Bottom-Right).
+    // We use min and max so the user can be sloppy with the order (e.g., C3 to A1 works too).
     val minRow = math.min(c1.row, c2.row)
     val maxRow = math.max(c1.row, c2.row)
     val minCol = math.min(c1.col, c2.col)
     val maxCol = math.max(c1.col, c2.col)
 
-    // 2. Filtrar las celdas
-    // Recorremos el mapa de celdas de la tabla original
+    // 2. Filter the cells
+    // We look at every cell in the original table...
     val newCells = table.cells.filter { case (coord, _) =>
-      // Mantenemos la celda SI Y SOLO SI está dentro de los límites
+      // ...and keep it ONLY if it falls inside our calculated box.
       coord.row >= minRow && coord.row <= maxRow &&
         coord.col >= minCol && coord.col <= maxCol
     }
 
-    // 3. Devolver la nueva tabla recortada
+    // 3. Return the sliced result as a new Table
     Table(newCells)
   }
 }

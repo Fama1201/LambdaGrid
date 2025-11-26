@@ -1,54 +1,43 @@
 package model
 
 /**
- * Representa la hoja de cálculo completa.
+ * Represents the entire spreadsheet.
+ * Key Concept: Immutability. We never modify this object directly.
+ * Instead, operations like 'putCell' return a brand NEW Table with the changes.
  *
- * Es una clase inmutable. Operaciones como 'putCell'
- * no modifican esta tabla, sino que devuelven una
- * NUEVA instancia de Table con el cambio aplicado.
- *
- * @param cells Un mapa que almacena solo las celdas
- * que no están vacías.
+ * @param cells A map storing only the non-empty cells to save memory.
  */
 case class Table(cells: Map[Coordinate, Cell]) {
 
   /**
-   * Obtiene la celda en una coordenada específica.
-   * Si la coordenada no se encuentra en nuestro mapa,
-   * devolvemos EmptyCell por defecto.
-   *
-   * @param coord La coordenada (ej. A1, B2)
-   * @return La Celda en esa coordenada (o EmptyCell)
+   * Safely retrieves a cell at a specific coordinate.
+   * If the coordinate isn't in our map, we assume it's an EmptyCell.
+   * This prevents "NullPointerExceptions".
    */
   def getCell(coord: Coordinate): Cell = {
     cells.getOrElse(coord, EmptyCell)
   }
 
   /**
-   * "Coloca" una celda en una coordenada.
-   * Devuelve una NUEVA instancia de Table con la celda añadida.
-   * La tabla original no se modifica.
-   *
-   * @param coord La coordenada donde poner la celda
-   * @param cell  La celda a poner
-   * @return Una nueva Tabla con la celda actualizada
+   * Adds or updates a cell at a given coordinate.
+   * Since this class is immutable, we create a new Map and return a new Table wrapper.
+   * The old table remains unchanged (safe for history/undo features).
    */
   def putCell(coord: Coordinate, cell: Cell): Table = {
-    // .updated() en un Map inmutable devuelve un NUEVO Map
+    // .updated() on an immutable Map creates a new Map efficiently
     val newCells = cells.updated(coord, cell)
-    // Creamos una nueva Table con ese nuevo Map
+    // Return a new instance of Table with the updated data
     this.copy(cells = newCells)
   }
 }
 
 /**
- * Objeto Acompañante (Companion Object) para Table.
- * Útil para poner métodos de "fábrica" (constructores).
+ * Companion Object for easy creation.
  */
 object Table {
   /**
-   * Un constructor de conveniencia para crear
-   * una Tabla vacía.
+   * Factory method to create a fresh, empty table.
+   * Usage: val t = Table.empty
    */
   def empty: Table = Table(Map.empty[Coordinate, Cell])
 }

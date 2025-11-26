@@ -3,28 +3,30 @@ package output
 import model._
 
 /**
- * Contrato para convertir una Table en un String.
+ * The blueprint for turning a Table object into a text string.
+ * It could be CSV, Markdown, or anything else.
  */
 trait TableFormatter {
-  // Aceptamos el booleano showHeaders
+  // We need the table and a flag to know if we should print A, B, 1, 2...
   def format(table: Table, showHeaders: Boolean): String
 }
 
 /**
- * Formatea la tabla como CSV (Comma Separated Values).
+ * Formats the table as CSV (Comma Separated Values).
+ * Simple and standard.
  */
 class CsvFormatter(separator: Char) extends TableFormatter {
 
   def format(table: Table, showHeaders: Boolean): String = {
     if (table.cells.isEmpty) return ""
 
-    // 1. Calcular columnas máximas (para saber cuántas comas poner)
+    // 1. Figure out how wide the table is (max column index)
     val maxCol = table.cells.keys.map(_.col).max
     val sb = new StringBuilder()
 
-    // HEADER DE COLUMNAS (A, B, C...)
+    // COLUMN HEADERS (A, B, C...)
     if (showHeaders) {
-      sb.append("") // Espacio vacío esquina
+      sb.append("") // Empty corner space
       for (col <- 0 to maxCol) {
         sb.append(separator)
         sb.append(getColumnName(col))
@@ -32,12 +34,13 @@ class CsvFormatter(separator: Char) extends TableFormatter {
       sb.append("\n")
     }
 
-    // FILAS: Iteramos SOLO sobre las filas que existen (Fix fila fantasma)
-    // Obtenemos todos los indices de fila únicos y ordenados
+    // ROWS logic:
+    // We get all unique row indices and sort them to print in order.
+    // This fixes the "ghost row" issue by only iterating over rows that actually exist.
     val rows = table.cells.keys.map(_.row).toSeq.distinct.sorted
 
     for (row <- rows) {
-      // HEADER DE FILA (1, 2, 3...)
+      // ROW HEADER (1, 2, 3...)
       if (showHeaders) {
         sb.append(row + 1)
         sb.append(separator)
@@ -60,6 +63,7 @@ class CsvFormatter(separator: Char) extends TableFormatter {
     case EmptyCell => ""
   }
 
+  // Helper to turn 0 -> A, 26 -> AA
   private def getColumnName(index: Int): String = {
     if (index < 26) ('A' + index).toChar.toString
     else {
@@ -71,8 +75,8 @@ class CsvFormatter(separator: Char) extends TableFormatter {
 }
 
 /**
- * Formatea la tabla como Markdown.
- * ESTA ES LA CLASE QUE TE FALTABA ABAJO
+ * Formats the table as Markdown.
+ * Useful for pretty printing in terminals or documentation.
  */
 class MarkdownFormatter extends TableFormatter {
 
@@ -82,27 +86,27 @@ class MarkdownFormatter extends TableFormatter {
     val maxCol = table.cells.keys.map(_.col).max
     val sb = new StringBuilder()
 
-    // HEADER DE COLUMNAS
+    // COLUMN HEADERS
     if (showHeaders) {
-      sb.append("|   ") // Esquina vacía
+      sb.append("|   ") // Empty corner
       for (col <- 0 to maxCol) {
         sb.append(s"| ${getColumnName(col)} ")
       }
       sb.append("|\n")
 
-      // Línea separadora
+      // The separator line is mandatory in Markdown tables
       sb.append("|---|")
       for (_ <- 0 to maxCol) sb.append("---|")
       sb.append("\n")
     }
 
-    // FILAS: Iteramos SOLO sobre las filas que existen (Fix fila fantasma)
+    // ROWS: Only iterate existing rows, sorted.
     val rows = table.cells.keys.map(_.row).toSeq.distinct.sorted
 
     for (row <- rows) {
-      // HEADER DE FILA
+      // ROW HEADER
       if (showHeaders) {
-        // Fix barra vertical faltante: "| 1 |"
+        // Fix: Added missing vertical bar for proper formatting "| 1 |"
         sb.append(s"| ${row + 1} | ")
       } else {
         sb.append("| ")
@@ -115,7 +119,9 @@ class MarkdownFormatter extends TableFormatter {
 
       if (!showHeaders) {
         sb.append(rowStrings.mkString(" | ") + " |\n")
-        // Si no hay headers, MD necesita una línea separadora después de la primera fila visual
+
+        // Markdown Trick: If headers are OFF, we still need a separator line
+        // after the first visual row to make it a valid table.
         if (rows.nonEmpty && row == rows.head) {
           val separatorLine = (0 to maxCol).map(_ => "---").mkString(" | ")
           sb.append("| " + separatorLine + " |\n")
@@ -131,7 +137,7 @@ class MarkdownFormatter extends TableFormatter {
   private def cellToString(cell: Cell): String = cell match {
     case NumberCell(v) => v.toString
     case FormulaCell(f) => f
-    case EmptyCell => " "
+    case EmptyCell => " " // Markdown prefers a space over empty string
   }
 
   private def getColumnName(index: Int): String = {
