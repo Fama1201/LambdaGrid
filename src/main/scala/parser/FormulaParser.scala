@@ -4,55 +4,64 @@ import model.ast._
 import model.Coordinate
 import scala.util.{Try, Success, Failure}
 
-class FormulaParser {
+/**
+ * Turns raw formula strings (like "=A1+5") into an Abstract Syntax Tree (AST).
+ *
+ * Key Feature: Extensibility.
+ * Instead of hardcoding operators inside methods, we accept valid operators in the constructor.
+ * This makes adding new math symbols (like '%') trivial.
+ */
+class FormulaParser(validOperators: Set[Char] = Set('+', '-', '*', '/')) {
 
+  /**
+   * The main entry point.
+   * It assumes the string starts with '='.
+   */
   def parse(formulaText: String): Expression = {
-    val content = formulaText.drop(1) // Quita el "="
+    // 1. Drop the '=' sign.
+    val content = formulaText.drop(1)
 
-    // 1. Intentamos buscar operadores (+, -, *, /)
-    // Buscamos el PRIMER operador que aparezca
-    val operators = Set('+', '-', '*', '/')
-
-    // .find nos devuelve un Option[Char] (Some('+') o None)
-    val foundOp = content.find(char => operators.contains(char))
+    // 2. Dynamic Operator Lookup
+    // We search for the first character that matches our 'validOperators' set.
+    // This means we don't have a hardcoded switch/match here.
+    val foundOp = content.find(char => validOperators.contains(char))
 
     foundOp match {
       case Some(op) =>
-        // ¡ENCONTRAMOS UN OPERADOR! (Es una operación binaria)
-        // Dividimos el string en dos partes usando el operador
+        // Found one! Split the string into Left and Right operands.
+        // We use "\\" to escape the char because split() expects a Regex.
         val Array(leftStr, rightStr) = content.split(s"\\$op", 2)
-        // Nota: ponemos "\\" antes del op porque split usa Regex y '+' es especial.
 
-        // RECURSIVIDAD 🔄
-        // Llamamos a parseExpression (que crearemos abajo) para cada lado.
-        // No llamamos a 'parse' porque 'parse' espera que empiece con '='.
+        // Recursively parse both sides
         val leftExp = parseExpression(leftStr.trim)
         val rightExp = parseExpression(rightStr.trim)
 
+        // Return the tree node
         BinaryOperation(op.toString, leftExp, rightExp)
 
       case None =>
-        // NO HAY OPERADOR. Debe ser un número o una referencia simple.
+        // No operator found? It must be a simple value (Number or Reference).
         parseSimpleExpression(content)
     }
   }
 
-  // Helper para partes que NO empiezan con '=' (como "5" o "A1")
-  private def parseExpression(text: String): Expression = {
-    // Por ahora asumimos que las sub-expresiones son simples.
-    // (Más adelante aquí manejaremos recursividad completa).
-    parseSimpleExpression(text)
-  }
+  // Helper method to keep things organized
+  private def parseExpression(text: String): Expression = parseSimpleExpression(text)
 
-  // Helper para lo básico (Número o Celda)
+  /**
+   * Tries to figure out if a string is a Number or a Cell Reference.
+   */
   private def parseSimpleExpression(text: String): Expression = {
+    // Plan A: Is it a pure integer? (e.g., "42")
     Try(text.toInt) match {
       case Success(number) => NumberLiteral(number)
-      case Failure(_) =>
-        Try(Coordinate.fromString(text)) match {
-          case Success(coord) => CellReference(coord)
-          case Failure(_) => throw new IllegalArgumentException(s"Invalid expression: $text")
-        }
+
+      // Plan B: If not an int, is it a coordinate? (e.g., "A1")
+      case Failure(_) => Try(Coordinate.fromString(text)) match {
+        case Success(coord) => CellReference(coord)
+        // Plan C: It's garbage. Throw error.
+        case Failure(_) => throw new IllegalArgumentException(s"Invalid expression: $text")
+      }
     }
   }
 }

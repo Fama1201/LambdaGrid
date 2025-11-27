@@ -59,4 +59,9 @@ class CsvLoaderSuite extends AnyFunSuite with Matchers{
 
 
   }
+  test("CsvLoader should handle empty files gracefully") {
+    val content = Seq.empty[String]
+    val table = csvLoader.parse(content)
+    table.cells shouldBe empty
+  }
 }

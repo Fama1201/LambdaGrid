@@ -1,66 +1,53 @@
 package evaluator
 
 import model.ast._
-import model.{Table, Coordinate}
-import parser.FormulaParser // Necesitamos importar el Parser
+import model.{Table, Coordinate, Cell, NumberCell, FormulaCell, EmptyCell}
+import parser.FormulaParser
 
-/**
- * Ahora el Evaluador necesita un PARSER.
- * ¿Por qué? Porque si encuentra una celda con fórmula (texto),
- * necesita convertirla a AST para poder seguir evaluando.
- */
-class FormulaEvaluator(parser: FormulaParser) {
+// This class does the heavy lifting: calculating the math.
+// We pass the operators map in the constructor so we can easily add new math tricks later.
+class FormulaEvaluator(parser: FormulaParser, operators: Map[String, (Int, Int) => Int]) {
 
-  /**
-   * Calcula el valor de una expresión.
-   * * @param expr El AST a evaluar.
-   * @param table La tabla de datos.
-   * @param visited (NUEVO) El conjunto de celdas que ya hemos visitado en esta cadena.
-   * Por defecto es un Set vacío.
-   */
-  def evaluate(expr: Expression, table: Table, visited: Set[Coordinate] = Set.empty): Int = {
+  // The main recursive engine.
+  // 'visited' keeps track of cells we've seen to stop infinite loops (A1 -> B1 -> A1).
+  def evaluate(expr: Expression, table: Table, visited: Set[Coordinate] = Set.empty): Cell = {
     expr match {
-      case NumberLiteral(value) => value
+      // Base case: It's just a number, wrap it in a cell.
+      case NumberLiteral(value) => NumberCell(value)
 
       case BinaryOperation(op, left, right) =>
-        // Pasamos el set 'visited' a las llamadas recursivas
-        val leftValue = evaluate(left, table, visited)
-        val rightValue = evaluate(right, table, visited)
+        // Recursive step: Solve the left and right sides first.
+        val leftCell = evaluate(left, table, visited)
+        val rightCell = evaluate(right, table, visited)
 
-        op match {
-          case "+" => leftValue + rightValue
-          case "-" => leftValue - rightValue
-          case "*" => leftValue * rightValue
-          case "/" =>
-            if (rightValue == 0) throw new ArithmeticException("Division by zero")
-            else leftValue / rightValue
-          case _ => throw new IllegalArgumentException(s"Unknown operator: $op")
+        // Helper: Try to get a raw integer from the cell.
+        // If it's empty or weird, we can't do math, so we complain.
+        def extractValue(c: Cell): Int = c match {
+          case NumberCell(v) => v
+          case EmptyCell => throw new ArithmeticException("Invalid operation on empty cell")
+          case FormulaCell(s) => throw new RuntimeException(s"Unexpected formula in evaluation: $s")
+        }
+
+        val leftValue = extractValue(leftCell)
+        val rightValue = extractValue(rightCell)
+
+        // Look up the operator function (like + or *) and execute it.
+        operators.get(op) match {
+          case Some(operationFunc) => NumberCell(operationFunc(leftValue, rightValue))
+          case None => throw new IllegalArgumentException(s"Unknown operator: $op")
         }
 
       case CellReference(coord) =>
-        // 1. DETECCIÓN DE CICLOS 🛑
-        // Si la coordenada ya está en nuestro saco de migajas, ¡hemos vuelto al inicio!
-        if (visited.contains(coord)) {
-          throw new RuntimeException(s"Cyclic dependency detected at ${coord}")
-        }
+        // Cycle check: Have we been here before in this chain?
+        if (visited.contains(coord)) throw new RuntimeException(s"Cyclic dependency detected at ${coord}")
 
-        // 2. BUSCAR EN LA TABLA
         val cell = table.getCell(coord)
-
-        // 3. DECIDIR QUÉ HACER
         cell match {
-          case model.NumberCell(v) => v
-
-          case model.EmptyCell => 0
-
-          case model.FormulaCell(formulaText) =>
-            // ¡AQUÍ ESTÁ LA MAGIA! ✨
-            // A. Parseamos el texto de la celda referenciada ("=B1") -> AST
+          case NumberCell(v) => NumberCell(v)
+          case EmptyCell => EmptyCell
+          case FormulaCell(formulaText) =>
+            // If it's another formula, parse it on the fly and dive deeper.
             val subAst = parser.parse(formulaText)
-
-            // B. Evaluamos ese nuevo AST recursivamente.
-            // IMPORTANTE: Añadimos la coordenada actual al set 'visited' (+ coord)
-            // para que los hijos sepan que ya pasamos por aquí.
             evaluate(subAst, table, visited + coord)
         }
     }

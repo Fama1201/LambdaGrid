@@ -5,81 +5,71 @@ import scala.io.Source
 import scala.util.{Try, Success, Failure}
 
 /**
- * Implements the TableLoader trait.
- * This class is responsible for parsing text from a CSV file.
- *
- * @param separator The character used to separate columns (e.g., ',' or ';')
+ * The workhorse for reading files.
+ * It reads text files and figures out where the columns are based on the separator.
  */
 class CsvLoader(separator: Char) extends TableLoader {
 
   /**
-   * Loads and parses a CSV file from the specified path.
-   *
-   * @param path The file system path to the CSV file.
-   * @return A Table object representing the parsed data.
-   * Returns Table.empty if file reading fails.
+   * Tries to read the file from disk.
+   * We use a safe approach (Try/Success/Failure) so the app doesn't crash if the file is missing.
    */
   def load(path: String): Table = {
 
-    // Use Try to handle potential IOExceptions (e.g., file not found)
+    // Try to open the file and read all lines at once
     val content = Try(Source.fromFile(path).getLines().toSeq)
 
     content match {
       case Success(lines) =>
-        // File read successfully, proceed to parse the lines
+        // Got the text! Now let's turn it into a Table.
         parse(lines)
       case Failure(exception) =>
-        // Log the error and return an empty table as a safe default
+        // Oops, file issue (not found, permission denied, etc).
+        // Just warn the user and return an empty table.
         println(s"Error reading the file: ${exception.getMessage}")
         Table.empty
     }
   }
 
   /**
-   * Parses a sequence of raw string lines into a Table.
-   * This is the core parsing logic.
-   *
-   * @param lines The sequence of strings read from the file.
-   * @return A Table object.
+   * Converts raw strings into our Table model.
+   * It maps (Row, Col) -> Cell.
    */
   def parse(lines: Seq[String]): Table = {
 
-    // We need to create a Map[Coordinate, Cell] to build the Table.
-    // We iterate over lines with their index (rowIndex).
+    // Double loop magic:
+    // 1. Iterate over rows (lines)
+    // 2. Iterate over columns (split by separator)
     val cellsMap = lines.zipWithIndex.flatMap { case (line, rowIndex) =>
 
-      // For each line, split it by the separator and get the cell's text and index (colIndex).
       line.split(separator).zipWithIndex.map { case (cellText, colIndex) =>
 
-        // Create the coordinate for this cell
         val coord = Coordinate(rowIndex, colIndex)
-        // Parse the raw text into a specific Cell type (Number, Formula, etc.)
+        // Figure out if it's a number, formula, or empty
         val cell = parseCell(cellText.trim)
 
-        // Return a tuple (Key, Value) for the map
+        // Return the pair for the Map
         (coord, cell)
       }
-    }.toMap // Collect all tuples into the final Map
+    }.toMap
 
     Table(cellsMap)
   }
 
   /**
-   * Parses a single string value into its corresponding Cell type.
-   *
-   * @param text The raw string content of a single cell.
-   * @return A Cell subclass (FormulaCell, NumberCell, or EmptyCell).
+   * Decides what type of cell we have based on the text.
    */
   private def parseCell(text: String): Cell = {
 
-    // Rule 1: If it starts with '=', it's a formula.
+    // If it starts with '=', it's definitely a formula.
     if (text.startsWith("=")) {
       FormulaCell(text)
     } else {
-      // Rule 2: If not a formula, try to parse it as an integer.
+      // Try to make it a number.
       Try(text.toInt) match {
         case Success(number) => NumberCell(number)
-        // Rule 3: If it's not an int, default to EmptyCell.
+        // If it's not a formula and not a number, we treat it as empty.
+        // (This also handles text strings which we ignore for now)
         case Failure(_) => EmptyCell
       }
     }
