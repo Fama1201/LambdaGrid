@@ -21,10 +21,9 @@ class FormulaEvaluator(parser: FormulaParser) {
 
         // Helper: Try to get a raw integer from the cell.
         // If it's empty or weird, we can't do math, so we complain.
-        def extractValue(c: Cell): Int = c match {
+        def extractValue(c: Cell): Int = (c: @unchecked) match {
           case NumberCell(v) => v
           case EmptyCell => throw new ArithmeticException("Invalid operation on empty cell")
-          case FormulaCell(s) => throw new RuntimeException(s"Unexpected formula in evaluation: $s")
         }
 
         val leftValue = extractValue(leftCell)

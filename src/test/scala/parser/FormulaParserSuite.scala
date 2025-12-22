@@ -100,4 +100,11 @@ class FormulaParserSuite extends AnyFunSuite with Matchers {
       parser.parse("=1+A1A")
     }
   }
+  test("FormulaParser should fail completely on invalid tokens (neither number nor coordinate)") {
+    // "123Bad" falla toInt y falla Coordinate.fromString
+    val error = intercept[IllegalArgumentException] {
+      parser.parse("=123Bad")
+    }
+    error.getMessage should include("Invalid expression")
+  }
 }
