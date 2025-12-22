@@ -4,9 +4,8 @@ import model.ast._
 import model.{Table, Coordinate, Cell, NumberCell, FormulaCell, EmptyCell}
 import parser.FormulaParser
 
-// This class does the heavy lifting: calculating the math.
-// We pass the operators map in the constructor so we can easily add new math tricks later.
-class FormulaEvaluator(parser: FormulaParser, operators: Map[String, (Int, Int) => Int]) {
+// This class does the heavy lifting: calculating the math using Operator ADT.
+class FormulaEvaluator(parser: FormulaParser) {
 
   // The main recursive engine.
   // 'visited' keeps track of cells we've seen to stop infinite loops (A1 -> B1 -> A1).
@@ -31,11 +30,8 @@ class FormulaEvaluator(parser: FormulaParser, operators: Map[String, (Int, Int) 
         val leftValue = extractValue(leftCell)
         val rightValue = extractValue(rightCell)
 
-        // Look up the operator function (like + or *) and execute it.
-        operators.get(op) match {
-          case Some(operationFunc) => NumberCell(operationFunc(leftValue, rightValue))
-          case None => throw new IllegalArgumentException(s"Unknown operator: $op")
-        }
+        // Use Operator ADT to compute the result
+        NumberCell(op(leftValue, rightValue))
 
       case CellReference(coord) =>
         // Cycle check: Have we been here before in this chain?

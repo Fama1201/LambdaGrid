@@ -15,6 +15,11 @@ object Coordinate {
     // "AA12" becomes ("AA", "12")
     val (colStr, rowStr) = s.span(_.isLetter)
 
+    // SECURITY CHECK: Validate input format strictly
+    if (colStr.isEmpty || rowStr.isEmpty || !rowStr.forall(_.isDigit)) {
+      throw new IllegalArgumentException(s"Invalid coordinate format: '$s'. Expected format like 'A1', 'Z20'.")
+    }
+
     // 2. Convert Row:
     // User input is 1-based ("1" is the first row), so we subtract 1.
     val row = rowStr.toInt - 1

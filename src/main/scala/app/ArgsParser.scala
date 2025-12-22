@@ -4,117 +4,162 @@ import model.Coordinate
 import filter._
 import scala.annotation.tailrec
 
-// This parser handles all command line arguments.
-// It uses a recursive approach to eat up the args list one by one.
-object ArgsParser {
+// Extensible CLI based on small handlers (Chain of Responsibility).
+trait CliArgHandler {
+  def command: String
+  def description: String
+  def handle(args: List[String], config: AppConfig): Option[(List[String], AppConfig)]
+}
 
-  // List of all available options for the help message.
-  // We keep it here so we don't have to update a giant string manually.
-  private val optionsInfo = Seq(
-    ("--input-file <path>", "Path to the input CSV file (Required)"),
-    ("--input-separator <char>", "Input column separator (default: ,)"),
-    ("--output-file <path>", "Path to the output file (default: stdout)"),
-    ("--output-format <csv|md>", "Output format (default: csv)"),
-    ("--output-separator <char>", "Output column separator for CSV"),
-    ("--stdout", "Print to console"),
-    ("--headers", "Show row numbers and column letters"),
-    ("--filter <col> <op> <val>", "Filter rows (e.g., A > 10)"),
-    ("--filter-is-empty <col>", "Keep row if column is empty"),
-    ("--filter-is-not-empty <col>", "Keep row if column is not empty"),
-    ("--range <from> <to>", "Output only a specific range (e.g., A1 C3)"),
-    ("--help, -h", "Show this help message")
+private class InputFileHandler extends CliArgHandler {
+  val command = "--input-file"
+  val description = "Path to the input CSV file (Required)"
+  def handle(args: List[String], config: AppConfig) = args match {
+    case `command` :: value :: tail => Some((tail, config.copy(inputFile = value)))
+    case _ => None
+  }
+}
+private class InputSeparatorHandler extends CliArgHandler {
+  val command = "--input-separator"
+  val description = "Input column separator (default: ,)"
+  def handle(args: List[String], config: AppConfig) = args match {
+    case `command` :: value :: tail => Some((tail, config.copy(inputSeparator = value.head)))
+    case _ => None
+  }
+}
+private class OutputFileHandler extends CliArgHandler {
+  val command = "--output-file"
+  val description = "Path to the output file (default: stdout)"
+  def handle(args: List[String], config: AppConfig) = args match {
+    case `command` :: value :: tail => Some((tail, config.copy(outputFile = Some(value))))
+    case _ => None
+  }
+}
+private class OutputFormatHandler extends CliArgHandler {
+  val command = "--output-format"
+  val description = "Output format <csv|md> (default: csv)"
+  def handle(args: List[String], config: AppConfig) = args match {
+    case `command` :: value :: tail => Some((tail, config.copy(outputFormat = value)))
+    case _ => None
+  }
+}
+private class OutputSeparatorHandler extends CliArgHandler {
+  val command = "--output-separator"
+  val description = "Output column separator for CSV"
+  def handle(args: List[String], config: AppConfig) = args match {
+    case `command` :: value :: tail => Some((tail, config.copy(outputSeparator = value.head)))
+    case _ => None
+  }
+}
+private class StdoutHandler extends CliArgHandler {
+  val command = "--stdout"
+  val description = "Print to console"
+  def handle(args: List[String], config: AppConfig) = args match {
+    case `command` :: tail => Some((tail, config.copy(outputFile = None)))
+    case _ => None
+  }
+}
+private class HeadersHandler extends CliArgHandler {
+  val command = "--headers"
+  val description = "Show row numbers and column letters"
+  def handle(args: List[String], config: AppConfig) = args match {
+    case `command` :: tail => Some((tail, config.copy(showHeaders = true)))
+    case _ => None
+  }
+}
+private class RangeHandler extends CliArgHandler {
+  val command = "--range"
+  val description = "Output only a specific range (e.g., --range A1 C3)"
+  def handle(args: List[String], config: AppConfig) = args match {
+    case `command` :: fromStr :: toStr :: tail =>
+      val from = Coordinate.fromString(fromStr)
+      val to = Coordinate.fromString(toStr)
+      Some((tail, config.copy(range = Some((from, to)))))
+    case _ => None
+  }
+}
+
+// String -> Comparator mapping isolated for extensibility
+object ComparatorRegistry {
+  private val map: Map[String, Comparator] = Map(
+    ">" -> Gt,
+    "<" -> Lt,
+    ">=" -> Ge,
+    "<=" -> Le,
+    "==" -> Eq,
+    "!=" -> Ne
+  )
+  def fromString(s: String): Comparator = map.getOrElse(s, throw new IllegalArgumentException(s"Unknown comparator: $s"))
+}
+
+private class FilterHandler extends CliArgHandler {
+  val command = "--filter"
+  val description = "Filter rows (e.g., --filter A > 10)"
+  def handle(args: List[String], config: AppConfig) = args match {
+    case `command` :: colStr :: op :: valStr :: tail =>
+      val colIndex = Coordinate.fromString(colStr + "1").col
+      val comp = ComparatorRegistry.fromString(op)
+      val filter = ValueFilter(colIndex, comp, valStr.toInt)
+      Some((tail, config.copy(filters = config.filters :+ filter)))
+    case _ => None
+  }
+}
+private class FilterIsEmptyHandler extends CliArgHandler {
+  val command = "--filter-is-empty"
+  val description = "Keep row if column is empty"
+  def handle(args: List[String], config: AppConfig) = args match {
+    case `command` :: colStr :: tail =>
+      val colIndex = Coordinate.fromString(colStr + "1").col
+      Some((tail, config.copy(filters = config.filters :+ EmptyFilter(colIndex))))
+    case _ => None
+  }
+}
+private class FilterIsNotEmptyHandler extends CliArgHandler {
+  val command = "--filter-is-not-empty"
+  val description = "Keep row if column is not empty"
+  def handle(args: List[String], config: AppConfig) = args match {
+    case `command` :: colStr :: tail =>
+      val colIndex = Coordinate.fromString(colStr + "1").col
+      Some((tail, config.copy(filters = config.filters :+ NonEmptyFilter(colIndex))))
+    case _ => None
+  }
+}
+
+object ArgsParser {
+  private val handlers: List[CliArgHandler] = List(
+    new InputFileHandler,
+    new InputSeparatorHandler,
+    new OutputFileHandler,
+    new OutputFormatHandler,
+    new OutputSeparatorHandler,
+    new StdoutHandler,
+    new HeadersHandler,
+    new RangeHandler,
+    new FilterHandler,
+    new FilterIsEmptyHandler,
+    new FilterIsNotEmptyHandler
   )
 
-  // Main entry point to parse args array into our Config object
-  def parse(args: Array[String]): AppConfig = {
-    parseRec(args.toList, AppConfig())
-  }
+  def parse(args: Array[String]): AppConfig = parseRec(args.toList, AppConfig())
 
-  // Prints the help message using the definitions above.
-  // Aligns text nicely so it looks professional in the terminal.
   def printHelp(): Unit = {
     println("Usage: run --input-file <file> [options]")
     println("Options:")
-    optionsInfo.foreach { case (flag, desc) =>
-      println(f"  $flag%-30s $desc")
-    }
+    handlers.foreach(h => println(f"  ${h.command}%-30s ${h.description}"))
+    println(f"  --help, -h                   Show this help message")
   }
 
-  // The recursive engine. It takes the list of remaining args and the current config.
   @tailrec
-  private def parseRec(args: List[String], config: AppConfig): AppConfig = {
-    args match {
-      // Base case: No more args to process
-      case Nil =>
-        // Safety check: Did the user forget the most important thing?
-        if (!config.showHelp && config.inputFile.isEmpty) {
-          throw new IllegalArgumentException("Missing required argument: --input-file")
-        }
-        config
-
-      // --- HELP ---
-      // If user asks for help, we flag it. We don't exit here, just mark it.
-      case "--help" :: _ | "-h" :: _ =>
-        config.copy(showHelp = true)
-
-      // --- INPUT OPTIONS ---
-      case "--input-file" :: value :: tail =>
-        parseRec(tail, config.copy(inputFile = value))
-
-      case "--input-separator" :: value :: tail =>
-        // Take just the first char. If they pass ";;", we take ';'.
-        parseRec(tail, config.copy(inputSeparator = value.head))
-
-      // --- OUTPUT OPTIONS ---
-      case "--output-file" :: value :: tail =>
-        parseRec(tail, config.copy(outputFile = Some(value)))
-
-      case "--output-format" :: value :: tail =>
-        parseRec(tail, config.copy(outputFormat = value))
-
-      case "--output-separator" :: value :: tail =>
-        parseRec(tail, config.copy(outputSeparator = value.head))
-
-      // Explicitly set output to console (overrides file if set before)
-      case "--stdout" :: tail =>
-        parseRec(tail, config.copy(outputFile = None))
-
-      case "--headers" :: tail =>
-        parseRec(tail, config.copy(showHeaders = true))
-
-      // --- FILTERS ---
-      // This one consumes 3 arguments: col, op, val. A bit greedy.
-      case "--filter" :: colStr :: op :: valStr :: tail =>
-        val colIndex = parseColumnIndex(colStr)
-        val filter = ValueFilter(colIndex, op, valStr.toInt)
-        // Add new filter to the existing list (preserving order)
-        parseRec(tail, config.copy(filters = config.filters :+ filter))
-
-      case "--filter-is-empty" :: colStr :: tail =>
-        val colIndex = parseColumnIndex(colStr)
-        parseRec(tail, config.copy(filters = config.filters :+ EmptyFilter(colIndex)))
-
-      case "--filter-is-not-empty" :: colStr :: tail =>
-        val colIndex = parseColumnIndex(colStr)
-        parseRec(tail, config.copy(filters = config.filters :+ NonEmptyFilter(colIndex)))
-
-      // --- RANGE ---
-      // Consumes 2 arguments: from and to
-      case "--range" :: fromStr :: toStr :: tail =>
-        val from = Coordinate.fromString(fromStr)
-        val to = Coordinate.fromString(toStr)
-        parseRec(tail, config.copy(range = Some((from, to))))
-
-      // --- ERROR HANDLING ---
-      // If we hit something we don't recognize, we complain immediately.
-      case unknown :: _ =>
-        throw new IllegalArgumentException(s"Unknown argument: $unknown")
-    }
-  }
-
-  // Helper to convert "A" or "B" to 0 or 1.
-  // We reuse Coordinate logic by faking a row "1".
-  private def parseColumnIndex(colStr: String): Int = {
-    Coordinate.fromString(colStr + "1").col
+  private def parseRec(args: List[String], config: AppConfig): AppConfig = args match {
+    case Nil =>
+      if (!config.showHelp && config.inputFile.isEmpty)
+        throw new IllegalArgumentException("Missing required argument: --input-file")
+      config
+    case "--help" :: _ | "-h" :: _ => config.copy(showHelp = true)
+    case head :: _ =>
+      handlers.view.flatMap(_.handle(args, config)).headOption match {
+        case Some((rest, newCfg)) => parseRec(rest, newCfg)
+        case None => throw new IllegalArgumentException(s"Unknown argument: $head")
+      }
   }
 }

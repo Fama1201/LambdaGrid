@@ -1,41 +1,12 @@
 package loader
 
 import model._
-import scala.io.Source
-import scala.util.{Try, Success, Failure}
 
-/**
- * The workhorse for reading files.
- * It reads text files and figures out where the columns are based on the separator.
- */
-class CsvLoader(separator: Char) extends TableLoader {
 
-  /**
-   * Tries to read the file from disk.
-   * We use a safe approach (Try/Success/Failure) so the app doesn't crash if the file is missing.
-   */
-  def load(path: String): Table = {
+class CsvLoader(separator: Char) extends TableFormat {
 
-    // Try to open the file and read all lines at once
-    val content = Try(Source.fromFile(path).getLines().toSeq)
 
-    content match {
-      case Success(lines) =>
-        // Got the text! Now let's turn it into a Table.
-        parse(lines)
-      case Failure(exception) =>
-        // Oops, file issue (not found, permission denied, etc).
-        // Just warn the user and return an empty table.
-        println(s"Error reading the file: ${exception.getMessage}")
-        Table.empty
-    }
-  }
-
-  /**
-   * Converts raw strings into our Table model.
-   * It maps (Row, Col) -> Cell.
-   */
-  def parse(lines: Seq[String]): Table = {
+  override def parse(lines: Seq[String]): Table = {
 
     // Double loop magic:
     // 1. Iterate over rows (lines)
@@ -65,13 +36,8 @@ class CsvLoader(separator: Char) extends TableLoader {
     if (text.startsWith("=")) {
       FormulaCell(text)
     } else {
-      // Try to make it a number.
-      Try(text.toInt) match {
-        case Success(number) => NumberCell(number)
-        // If it's not a formula and not a number, we treat it as empty.
-        // (This also handles text strings which we ignore for now)
-        case Failure(_) => EmptyCell
-      }
+      // Try to make it a number, otherwise treat as empty for our purposes
+      scala.util.Try(text.toInt).toOption.map(NumberCell.apply).getOrElse(EmptyCell)
     }
   }
 }

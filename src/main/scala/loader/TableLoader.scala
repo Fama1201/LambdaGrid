@@ -1,16 +1,29 @@
 package loader
 
 import model.Table
+import scala.io.Source
 
-/**
- * This is the blueprint (interface) for any tool that loads a table.
- * It ensures that all loaders (whether CSV, JSON, or generic) follow the same rule.
- */
+
+trait InputSource {
+  def readLines(): Seq[String]
+}
+
+
+case class FileSource(path: String) extends InputSource {
+  override def readLines(): Seq[String] = Source.fromFile(path).getLines().toSeq
+}
+
+
+trait TableFormat {
+  def parse(lines: Seq[String]): Table
+}
+
+
 trait TableLoader {
+  def load(source: InputSource): Table
+}
 
-  /**
-   * The main contract:
-   * "Give me a file path (source), and I promise to give you a Table object."
-   */
-  def load(source: String): Table
+
+class GenericTableLoader(format: TableFormat) extends TableLoader {
+  override def load(source: InputSource): Table = format.parse(source.readLines())
 }

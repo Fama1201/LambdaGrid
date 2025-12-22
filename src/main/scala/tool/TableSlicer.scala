@@ -4,10 +4,7 @@ import model.{Table, Coordinate}
 
 class TableSlicer {
 
-  /**
-   * Cuts a specific rectangular area out of the table.
-   * Useful when you only want to see a specific region (like A1 to B10).
-   */
+
   def slice(table: Table, c1: Coordinate, c2: Coordinate): Table = {
     // 1. Calculate the real boundaries (Top-Left and Bottom-Right).
     // We use min and max so the user can be sloppy with the order (e.g., C3 to A1 works too).

@@ -2,17 +2,21 @@ package filter
 
 import model.{Table, Coordinate, NumberCell, EmptyCell}
 
+sealed trait Comparator {
+  def apply(a: Int, b: Int): Boolean
+}
+case object Lt extends Comparator { def apply(a: Int, b: Int) = a < b }
+case object Gt extends Comparator { def apply(a: Int, b: Int) = a > b }
+case object Le extends Comparator { def apply(a: Int, b: Int) = a <= b }
+case object Ge extends Comparator { def apply(a: Int, b: Int) = a >= b }
+case object Eq extends Comparator { def apply(a: Int, b: Int) = a == b }
+case object Ne extends Comparator { def apply(a: Int, b: Int) = a != b }
+
 /**
  * Contract (Interface) for any row filter.
  * It defines the "strategy" to decide if a row stays or goes.
  */
 trait RowFilter {
-  /**
-   * Decides if a row should be kept in the table.
-   * @param table The full table
-   * @param rowIndex The index of the row we are checking
-   * @return true if the row stays, false if it gets deleted.
-   */
   def keep(table: Table, rowIndex: Int): Boolean
 }
 
@@ -20,27 +24,17 @@ trait RowFilter {
  * Strategy 1: Numeric value comparison.
  * E.g.: "Column A > 10"
  */
-case class ValueFilter(colIndex: Int, operator: String, value: Int) extends RowFilter {
+case class ValueFilter(colIndex: Int, comparator: Comparator, value: Int) extends RowFilter {
 
   def keep(table: Table, rowIndex: Int): Boolean = {
     // 1. Get the cell at the specific coordinate
     val cell = table.getCell(Coordinate(rowIndex, colIndex))
 
-    // 2. Extract value only if it is a number
-    val cellValue = cell match {
-      case NumberCell(v) => v
-      case _ => return false // If it's text or empty, it fails the math check
-    }
-
-    // 3. Compare based on the operator string
-    operator match {
-      case ">"  => cellValue > value
-      case "<"  => cellValue < value
-      case ">=" => cellValue >= value
-      case "<=" => cellValue <= value
-      case "==" => cellValue == value
-      case "!=" => cellValue != value
-      case _    => false // Unknown operator
+    // 2. Functional style check (No 'return' keyword needed)
+    // The match expression itself returns the result of the comparison.
+    cell match {
+      case NumberCell(v) => comparator(v, value)
+      case _ => false // If it's not a number (Empty or Formula), it fails the math check automatically.
     }
   }
 }

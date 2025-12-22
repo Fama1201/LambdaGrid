@@ -8,25 +8,13 @@ import parser.FormulaParser
 
 class FormulaEvaluatorSuite extends AnyFunSuite with Matchers {
 
-  // TEST SETUP
-  // Since we removed hardcoded math from the Evaluator, we need to provide
-  // the operations map here for testing. It mimics what Main does.
-  val standardOps: Map[String, (Int, Int) => Int] = Map(
-    "+" -> (_ + _),
-    "-" -> (_ - _),
-    "*" -> (_ * _),
-    "/" -> ((a, b) => if (b == 0) throw new ArithmeticException("Division by zero") else a / b)
-  )
-
-  val supportedChars = Set('+', '-', '*', '/')
-
-  // Dependency Injection: Plug the parser and ops into the evaluator.
-  val parser = new FormulaParser(supportedChars)
-  val evaluator = new FormulaEvaluator(parser, standardOps)
+  // Dependency Injection: Plug the parser; operators come from Operator ADT by default
+  val parser = new FormulaParser()
+  val evaluator = new FormulaEvaluator(parser)
 
   val emptyTable = Table.empty
 
-  // --- TESTS ---
+  // --- SUCCESS SCENARIOS ---
 
   test("Evaluator should return value of NumberLiteral") {
     // Simple check: Does "10" equal 10?
@@ -36,13 +24,13 @@ class FormulaEvaluatorSuite extends AnyFunSuite with Matchers {
 
   test("Evaluator should calculate simple BinaryOperation (+)") {
     // 5 + 3 should be 8
-    val ast = BinaryOperation("+", NumberLiteral(5), NumberLiteral(3))
+    val ast = BinaryOperation(Add, NumberLiteral(5), NumberLiteral(3))
     evaluator.evaluate(ast, emptyTable) shouldBe NumberCell(8)
   }
 
   test("Evaluator should calculate mixed operations (5 * 2)") {
-    // Just verifying another operator to be sure
-    val ast = BinaryOperation("*", NumberLiteral(5), NumberLiteral(2))
+    // Verifying multiplication
+    val ast = BinaryOperation(Mul, NumberLiteral(5), NumberLiteral(2))
     evaluator.evaluate(ast, emptyTable) shouldBe NumberCell(10)
   }
 
@@ -64,7 +52,7 @@ class FormulaEvaluatorSuite extends AnyFunSuite with Matchers {
     val coordA1 = Coordinate(0, 0)
     val tableWithData = Table.empty.putCell(coordA1, model.NumberCell(7))
 
-    val ast = BinaryOperation("+", CellReference(coordA1), NumberLiteral(5))
+    val ast = BinaryOperation(Add, CellReference(coordA1), NumberLiteral(5))
 
     evaluator.evaluate(ast, tableWithData) shouldBe NumberCell(12)
   }
@@ -81,6 +69,28 @@ class FormulaEvaluatorSuite extends AnyFunSuite with Matchers {
     evaluator.evaluate(astA1, table) shouldBe NumberCell(10)
   }
 
+  test("Evaluator should handle complex mixed operations correctly") {
+    val table = Table.empty
+    val formula = "=10+2*3-4/2"
+    val ast = parser.parse(formula) // 10 + 6 - 2 = 14
+
+    evaluator.evaluate(ast, table) shouldBe NumberCell(14)
+  }
+
+  test("Evaluator should perform Integer Division (Truncation)") {
+    // In Scala/Java, 7 / 2 is 3, not 3.5.
+    val ast = BinaryOperation(Div, NumberLiteral(7), NumberLiteral(2))
+    evaluator.evaluate(ast, emptyTable) shouldBe NumberCell(3)
+  }
+
+  test("Evaluator should handle Negative Results") {
+    // 5 - 10 = -5.
+    val ast = BinaryOperation(Sub, NumberLiteral(5), NumberLiteral(10))
+    evaluator.evaluate(ast, emptyTable) shouldBe NumberCell(-5)
+  }
+
+  // --- FAILURE SCENARIOS & BUSINESS RULES ---
+
   test("Evaluator should detect circular dependencies (A1 -> A1)") {
     // A1 refers to itself. This is an infinite loop.
     val table = Table.empty
@@ -88,7 +98,19 @@ class FormulaEvaluatorSuite extends AnyFunSuite with Matchers {
 
     val ast = CellReference(Coordinate(0, 0))
 
-    // Expect a crash (RuntimeException) to stop the loop
+    // Expect a RuntimeException to stop the loop
+    assertThrows[RuntimeException] {
+      evaluator.evaluate(ast, table)
+    }
+  }
+
+  test("Evaluator should detect direct self-reference in complex formula (A1 -> A1 + 5)") {
+    // A1 = =A1 + 5.
+    val table = Table.empty
+      .putCell(Coordinate(0, 0), model.FormulaCell("=A1+5"))
+
+    val ast = parser.parse("=A1+5")
+
     assertThrows[RuntimeException] {
       evaluator.evaluate(ast, table)
     }
@@ -109,10 +131,70 @@ class FormulaEvaluatorSuite extends AnyFunSuite with Matchers {
 
   test("Evaluator should handle division by zero with error") {
     // 10 / 0 is illegal. Should throw ArithmeticException.
-    val ast = BinaryOperation("/", NumberLiteral(10), NumberLiteral(0))
+    val ast = BinaryOperation(Div, NumberLiteral(10), NumberLiteral(0))
 
     assertThrows[ArithmeticException] {
       evaluator.evaluate(ast, emptyTable)
+    }
+  }
+
+  test("Evaluator should return EmptyCell when referencing an empty cell (Specification Rule)") {
+    // "A plain reference to an empty cell should result in an empty cell."
+    val table = Table.empty // A1 is empty
+    val ast = CellReference(Coordinate(0, 0)) // =A1
+
+    evaluator.evaluate(ast, table) shouldBe model.EmptyCell
+  }
+
+  test("Evaluator should fail when doing math with EmptyCell") {
+    // "If an empty cell would be evaluated in an arithmetical operation, this results in an error."
+    // =A1 + 5 where A1 is empty
+    val table = Table.empty
+    val ast = BinaryOperation(Add, CellReference(Coordinate(0, 0)), NumberLiteral(5))
+
+    assertThrows[Exception] {
+      evaluator.evaluate(ast, table)
+    }
+  }
+
+  test("Evaluator should propagate errors in nested formulas") {
+    // A1 = 10 / 0 (Error)
+    // B1 = A1 + 5 (Should fail because A1 failed)
+    val ast = BinaryOperation(Add,
+      BinaryOperation(Div, NumberLiteral(10), NumberLiteral(0)),
+      NumberLiteral(5)
+    )
+
+    assertThrows[ArithmeticException] {
+      evaluator.evaluate(ast, emptyTable)
+    }
+  }
+
+  test("Evaluator should fail if referenced formula is malformed") {
+    // A1 = "=+" (Invalid formula)
+    // B1 = "=A1 + 5"
+    // Evaluating B1 attempts to evaluate A1, parsing A1 fails, exception propagates.
+    val table = Table.empty
+      .putCell(Coordinate(0, 0), FormulaCell("=+"))
+
+    val ast = BinaryOperation(Add, CellReference(Coordinate(0, 0)), NumberLiteral(5))
+
+    assertThrows[Exception] {
+      evaluator.evaluate(ast, table)
+    }
+  }
+
+  test("Evaluator should fail on Indirect Math with Empty Cell") {
+    // A1 = (Empty)
+    // B1 = =A1  -> This evaluates to EmptyCell (Correct)
+    // C1 = =B1 + 5 -> This should fail, because B1 resolves to Empty, not a Number.
+    val table = Table.empty
+      .putCell(Coordinate(1, 0), FormulaCell("=A1")) // B1
+
+    val ast = BinaryOperation(Add, CellReference(Coordinate(1, 0)), NumberLiteral(5))
+
+    assertThrows[Exception] {
+      evaluator.evaluate(ast, table)
     }
   }
 }
