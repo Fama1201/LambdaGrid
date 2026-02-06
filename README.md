@@ -1,127 +1,103 @@
-Table Processor 📊
-A Command Line Interface (CLI) spreadsheet processor written in Scala 3.
+# Table Processor 📊
 
-This project implements an engine for formula evaluation, filtering, and CSV table transformation, designed under strict Object-Oriented Programming (OOP) and Immutability principles.
+A **Command Line Interface (CLI) spreadsheet processor** written in **Scala 3**.
 
-🚀 Key Features
-Data Loading: Supports CSV files with custom separators (,, ;, |, etc.).
+This project implements a fully-featured table processing engine capable of **formula evaluation, filtering, slicing, and CSV transformation**, designed under **strict Object-Oriented Programming (OOP)** and **immutability principles**.
 
-Formula Evaluator:
+No external libraries are used for the core business logic.
 
-Supports basic math operations (+, -, *, /).
+---
 
-Supports cell references (e.g., =A1+B2).
+## 🚀 Key Features
 
-Recursive Evaluation: Resolves dependency chains (A1 depends on B1, which depends on C1).
+### 📥 Data Loading
+- Supports CSV input files
+- Custom input separators: `,`, `;`, `|`, etc.
 
-Cycle Detection: Detects and prevents infinite loops (e.g., A1 depends on A1) by raising controlled errors.
+### 🧮 Formula Evaluation
+- Basic arithmetic operations: `+`, `-`, `*`, `/`
+- Cell references (e.g. `=A1+B2`)
+- Recursive evaluation of dependency chains
+- Cycle detection to prevent infinite loops
+- Controlled error handling for invalid formulas
 
-Powerful Filters:
+### 🔍 Powerful Filtering
+- Numeric comparisons (`>`, `<`, `>=`, `<=`, `==`)
+- Empty and non-empty cell detection
+- Multiple filters can be combined
 
-Numeric comparison (> 10, <= 5, == 0, etc.).
+### ✂️ Table Manipulation
+- Extract rectangular ranges using Excel-style coordinates
 
-Empty cell detection (--filter-is-empty).
+### 📤 Flexible Output
+- Output formats: CSV, Markdown
+- Output destinations: Console or File
 
-Table Manipulation: Extracts specific ranges (Slicing) using coordinates (e.g., A1 to C3).
+### 🖥️ Robust CLI Interface
+- Flexible arguments
+- Auto-generated help page
+- Strong validation and error messages
 
-Flexible Output:
+---
 
-Formats: CSV or Markdown (with support for pretty-printed tables).
+## 🏗️ Architecture & Design
 
-Destinations: Console (stdout) or File.
+The project follows a modular architecture with strict separation of concerns and immutable data structures.
 
-Robust CLI Interface: Flexible arguments, auto-generated help page, and error validation.
+---
 
-🏗️ Architecture and OOP Design
-The project follows a modular architecture based on Separation of Concerns. No external libraries are used for the core business logic.
+## 🛠️ Build & Run
 
-1. Data Model (model)
-   Immutability: The main Table class is immutable. Any operation (putCell, filter) returns a new instance of the table, ensuring thread safety and data integrity.
-
-Algebraic Data Types (ADTs):
-
-sealed trait Cell: Defines NumberCell, FormulaCell, and EmptyCell.
-
-case class Coordinate: Handles conversion between zero-based indices (0,0) and Excel notation "A1".
-
-2. Evaluation (parser & evaluator)
-   AST (Abstract Syntax Tree): Formulas are parsed into an object tree (Expression), implementing the Composite Pattern.
-
-Nodes: NumberLiteral, CellReference, BinaryOperation.
-
-Recursive Descent: The FormulaEvaluator traverses the tree recursively.
-
-Cycle Detection: Maintains a Set of visited coordinates during recursion to detect circular references.
-
-3. Transformation (filter & tool)
-   Strategy Pattern: Filtering uses the RowFilter trait to define different strategies:
-
-ValueFilter: Strategy for numeric comparisons.
-
-EmptyFilter / NonEmptyFilter: State-based strategies.
-
-TableFilterer: Applies a list of filters using functional logic (forall) to decide which rows to keep.
-
-4. Input/Output (loader & output)
-   Abstraction: Uses TableLoader, TableFormatter, and OutputDestination traits to decouple logic from specific implementations (CSV vs Markdown, File vs Console).
-
-🛠️ Build and Run
-The project uses sbt.
-
-Run Tests (100% Coverage)
-
-Bash
-
+### Run Tests
+```bash
 sbt test
-Run the Application The general syntax is:
+```
 
-Bash
-
+### Run Application
+```bash
 sbt "run --input-file <file> [options]"
-📖 Usage Examples
-1. View Help
+```
 
-Bash
+---
 
-sbt "run --help"
-2. Load, Evaluate, and Show in Markdown Reads a CSV, calculates all formulas, and displays the result in a pretty-printed Markdown table with headers.
+## 📂 Project Structure
 
-Bash
+The project is organized following a clear separation of concerns. Each package has a single responsibility.
 
-sbt "run --input-file data.csv --output-format md --headers --stdout"
-3. Filter Data and Save to File Loads data.csv, filters rows where column B is greater than 100, and saves the result to result.csv.
-
-Bash
-
-sbt "run --input-file data.csv --filter B > 100 --output-file result.csv"
-4. Complex Operations (Slicing and Custom Format) Loads a semicolon-separated file, slices the range from A1 to C5, and outputs it in CSV format separated by pipes (|).
-
-Bash
-
-sbt "run --input-file raw.txt --input-separator ';' --range A1 C5 --output-separator '|' --stdout"
-📂 Project Structure
+```text
 src/main/scala/
 ├── app/
-│   ├── Main.scala           # Entry point and orchestration
-│   ├── AppConfig.scala      # CLI configuration model
-│   └── ArgsParser.scala     # Recursive argument parser
+│   ├── Main.scala              # Entry point and orchestration
+│   ├── AppConfig.scala         # CLI configuration model
+│   └── ArgsParser.scala        # Recursive argument parser
 ├── model/
-│   ├── Table.scala          # Main data structure (Map)
-│   ├── Cell.scala           # Cell type definitions
-│   ├── Coordinate.scala     # Coordinate logic
-│   └── ast/                 # Abstract Syntax Tree for formulas
+│   ├── Table.scala             # Immutable table structure
+│   ├── Cell.scala              # Cell ADTs
+│   ├── Coordinate.scala        # Coordinate logic
+│   └── ast/
+│       ├── Expression.scala    # Base AST trait
+│       ├── NumberLiteral.scala # Numeric literal node
+│       ├── CellReference.scala # Cell reference node
+│       └── BinaryOperation.scala # Arithmetic operation node
 ├── loader/
-│   ├── TableLoader.scala    # Loading interface
-│   └── CsvLoader.scala      # CSV implementation
+│   ├── TableLoader.scala       # Loader abstraction
+│   └── CsvLoader.scala         # CSV implementation
 ├── parser/
-│   ├── FormulaParser.scala  # String -> Expression (AST) converter
+│   └── FormulaParser.scala     # Formula → AST converter
 ├── evaluator/
-│   ├── FormulaEvaluator.scala # Math logic and recursion
+│   └── FormulaEvaluator.scala  # Recursive evaluator
 ├── filter/
-│   ├── RowFilter.scala      # Filtering strategies
-│   └── TableFilterer.scala  # Filter applicator
+│   ├── RowFilter.scala         # Filter strategies
+│   └── TableFilterer.scala     # Filter applicator
 ├── tool/
-│   └── TableSlicer.scala    # Range slicing tool
+│   └── TableSlicer.scala       # Range slicing utility
 └── output/
-├── TableFormatter.scala # CSV and Markdown formatters
-└── OutputDestination.scala # File and Console writers
+    ├── TableFormatter.scala    # CSV & Markdown formatters
+    └── OutputDestination.scala # File & Console writers
+```
+
+---
+
+## 📌 Project Status
+
+Actively developed academic-grade project showcasing clean Scala 3 design, strong OOP principles, and immutable data structures.
